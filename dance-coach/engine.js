@@ -128,28 +128,46 @@
     return out.sort((x, y) => y.w - x.w);
   }
 
+  // Advice for one dancer (me = 'A' or 'B') compared with their partner.
+  function soloAdvice(r, me, partner) {
+    const you = me === 'A' ? 'B' : 'A';
+    if (!r[me]) return [{ w: 50, text: 'You were out of shot here, so this part has no score. Move the camera back.' }];
+    if (r.score === null) return [{ w: 50, text: `${partner} was out of shot in the first rehearsal here, so there is nothing to compare with.` }];
+    const out = [], m = r[me], p = r[you], cut = m.out > 0.5 || p.out > 0.5;
+    if (r.lag && !cut) out.push({ w: 40, text: (r.lag > 0) === (me === 'B') ? `You are about ${Math.abs(r.lag).toFixed(1)} s late. Start the move sooner.` : `You are about ${Math.abs(r.lag).toFixed(1)} s early. Wait for the count.` });
+    const reach = m.reach - p.reach, st = m.stance - p.stance;
+    if (Math.abs(reach) > 0.3 && Math.max(m.reach, p.reach) > 0) out.push({ w: 35 * Math.abs(reach) + 10, text: reach < 0 ? `Your hands stay lower than ${partner}'s. Reach higher.` : `Your hands go higher than ${partner}'s. Bring them down a little, or agree to both go high.` });
+    if (Math.abs(st) > 0.45) out.push({ w: 20, text: st < 0 ? `Your feet are closer together than ${partner}'s. Step wider.` : `Your feet are wider apart than ${partner}'s. Step a little narrower.` });
+    if (m.out > 0.3) out.push({ w: 15, text: 'You are cut off at the edge of the picture. Stay closer to the middle.' });
+    if (!out.length) out.push({ w: 0, text: r.score >= 75 ? 'Good match. Keep it.' : `Your arms point in different directions from ${partner}'s. Slow it down and compare the two outlines.` });
+    return out.sort((x, y) => y.w - x.w);
+  }
+
   // ---- Lining up two recordings by their music ----
-  // Onset envelope: how sharply loudness rises, 50 times a second, in three pitch bands.
+  // Sound picture: loudness in 24 pitch bands, 50 times a second. Each band is compared with its own
+  // average over the surrounding two seconds, so volume, speaker and room matter less than the tune.
   function envelope(x, rate) {
-    const hop = Math.round(rate / 50), n = Math.floor(x.length / hop), bands = [];
-    let low = 0, lm = 0;
-    const e = [new Float32Array(n), new Float32Array(n), new Float32Array(n)];
-    const a1 = 1 - Math.exp(-2 * Math.PI * 200 / rate), a2 = 1 - Math.exp(-2 * Math.PI * 2000 / rate);
-    for (let i = 0; i < n; i++) {
-      let s0 = 0, s1 = 0, s2 = 0;
-      for (let j = i * hop; j < (i + 1) * hop; j++) {
-        low += a1 * (x[j] - low); lm += a2 * (x[j] - lm);
-        s0 += low * low; s1 += (lm - low) ** 2; s2 += (x[j] - lm) ** 2;
+    const N = 2048, hop = rate / 50, n = Math.max(0, Math.floor((x.length - N) / hop)), B = 24;
+    const win = Float32Array.from({ length: N }, (_, i) => .5 - .5 * Math.cos(2 * Math.PI * i / N));
+    const cos = Float32Array.from({ length: N / 2 }, (_, i) => Math.cos(2 * Math.PI * i / N)), sin = Float32Array.from({ length: N / 2 }, (_, i) => -Math.sin(2 * Math.PI * i / N));
+    const rev = new Uint16Array(N); for (let i = 0; i < N; i++) rev[i] = (rev[i >> 1] >> 1) | (i & 1 ? N / 2 : 0);
+    const edge = Array.from({ length: B + 1 }, (_, b) => Math.round(150 * Math.pow(6000 / 150, b / B) * N / rate));
+    const raw = Array.from({ length: B }, () => new Float32Array(n)), re = new Float32Array(N), im = new Float32Array(N);
+    for (let f = 0; f < n; f++) {
+      const o = Math.round(f * hop);
+      for (let i = 0; i < N; i++) { re[rev[i]] = x[o + i] * win[i]; im[i] = 0; }
+      for (let len = 2; len <= N; len *= 2) for (let i = 0, h = len / 2, st = N / len; i < N; i += len) for (let j = 0; j < h; j++) {
+        const c = cos[j * st], d = sin[j * st], q = i + j + h, p = i + j, r = re[q] * c - im[q] * d, m = re[q] * d + im[q] * c;
+        re[q] = re[p] - r; im[q] = im[p] - m; re[p] += r; im[p] += m;
       }
-      [s0, s1, s2].forEach((v, b) => e[b][i] = Math.log(1e-7 + v / hop));
+      for (let b = 0; b < B; b++) { let e = 0; const z = Math.max(edge[b] + 1, edge[b + 1]); for (let k = edge[b]; k < z; k++) e += re[k] * re[k] + im[k] * im[k]; raw[b][f] = Math.log(1e-4 + e / (z - edge[b])); }
     }
-    for (const b of e) {
-      const o = new Float32Array(n);
-      for (let i = 1; i < n; i++) o[i] = Math.max(0, b[i] - b[i - 1]);
-      const m = mean(Array.from(o)), sd = Math.sqrt(mean(Array.from(o, v => (v - m) ** 2))) || 1;
-      bands.push(o.map(v => (v - m) / sd));
-    }
-    return bands;
+    return raw.map(r => {
+      const sum = new Float64Array(n + 1); for (let i = 0; i < n; i++) sum[i + 1] = sum[i] + r[i];
+      const o = r.map((v, i) => { const a = Math.max(0, i - 50), z = Math.min(n, i + 51); return v - (sum[z] - sum[a]) / (z - a); });
+      const sd = Math.sqrt(o.reduce((t, v) => t + v * v, 0) / Math.max(1, n)) || 1;
+      return o.map(v => Math.max(-3, Math.min(3, v / sd)));
+    });
   }
   // Returns {offset, sure}: event at time t in ref happens at t + offset in take.
   // Only ref[s..e] is used, since the ends of a clip are usually chatter.
@@ -159,8 +177,8 @@
       let sum = 0, c = 0;
       const i0 = Math.max(a, -k), i1 = Math.min(z, take[0].length - k);
       if (i1 - i0 < (z - a) * 0.4) continue;
-      for (let b = 0; b < 3; b++) for (let i = i0; i < i1; i++) { sum += ref[b][i] * take[b][i + k]; c++; }
-      res.push([sum / Math.sqrt(c * 3 * (z - a)), k]);
+      for (let b = 0; b < ref.length; b++) for (let i = i0; i < i1; i++) { sum += ref[b][i] * take[b][i + k]; c++; }
+      res.push([sum / Math.sqrt(c * ref.length * (z - a)), k]);
     }
     if (!res.length) return { offset: 0, sure: false };
     res.sort((x, y) => y[0] - x[0]);
@@ -168,6 +186,6 @@
     return { offset: top[1] / 50, sure: top[0] > 0.12 && top[0] > rival[0] * 1.15, peak: top[0], rival: rival[0] };
   }
 
-  const Engine = { KEEP, BONES, prepare, section, diffAt, toScore, advice, envelope, align };
+  const Engine = { KEEP, BONES, prepare, section, diffAt, toScore, advice, soloAdvice, envelope, align };
   if (typeof module !== 'undefined') module.exports = Engine; else root.Engine = Engine;
 })(this);

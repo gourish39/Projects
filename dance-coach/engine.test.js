@@ -17,6 +17,10 @@ test('the late dancer is named', () => {
   const r = E.section(E.prepare(clip(i => body(.3, wave(i)), i => body(.7, wave(i - 3)))), 0, 4);
   assert.equal(r.lag, .3); assert.match(E.advice(r, { A: 'Ann', B: 'Bo' })[0].text, /^Bo looks about 0.3 s behind Ann/);
 });
+test('solo advice speaks to the one dancing', () => {
+  const r = E.section(E.prepare(clip(i => body(.3, wave(i)), i => body(.7, wave(i - 3)))), 0, 4);
+  assert.match(E.soloAdvice(r, 'B', 'Ann')[0].text, /^You are about 0.3 s late/); assert.match(E.soloAdvice(r, 'A', 'Bo')[0].text, /^You are about 0.3 s early/);
+});
 test('upside-down and missing detections count as lost', () => {
   const flip = body(.7, 60).map((v, i) => i % 2 ? 1 - v : v);
   const r = E.section(E.prepare(clip(() => body(.3, 60), i => i < 12 ? flip : body(.7, 60))), 0, 4);

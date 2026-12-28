@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Wedding dance coach</title>
-<meta name="claude:search" content="A dance practice app for a couple. It plays a rehearsal video part by part with looping, slow motion, mirror view, beat counts and body outlines, scores how well the two dancers match in each part, and gives coaching notes. People add a new practice video to see which parts improved. Raspberry and marigold design. Also: choreography trainer, dance review, sync score.">
+<meta name="claude:search" content="A dance practice app for a couple. It plays a rehearsal video part by part with looping, slow motion, mirror view, beat counts and body outlines, for both dancers together or one alone, scores how well the two dancers match in each part, and gives coaching notes. People add a new practice video to see which parts improved. Raspberry and marigold design. Also: choreography trainer, dance review, sync score.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rozha+One&family=Mukta:wght@400;600;700&display=swap">
 <style>
@@ -51,24 +51,26 @@ progress{width:100%;height:14px;accent-color:#c4265a}#takes{list-style:none;padd
 </style></head><body>
 <header id="top" class="band"><div class="in">
 <h1>Wedding dance coach</h1>
+<div class="row" id="roles" role="group" aria-label="Who is practising"><button data-role="both">Together</button><button data-role="A"></button><button data-role="B"></button></div>
+<p id="rolehint" class="gapt" hidden></p>
 <div id="studio">
  <section aria-label="Practice video">
   <div id="stage"><video id="vid" playsinline preload="auto"></video><canvas id="ink"></canvas><div id="count" aria-hidden="true"></div><div id="msg" role="status"></div></div>
   <div id="bar" role="slider" tabindex="0" aria-label="Position in the dance" aria-valuemin="0" aria-valuemax="100"></div>
   <div class="row"><button id="play" class="hot">Play part</button><button id="drill">Drill slow to fast</button><button id="whole">Whole dance</button></div>
   <div class="row"><button data-r="0.5">50%</button><button data-r="0.75">75%</button><button data-r="1">100%</button></div>
-  <div class="row"><button id="flip">Mirror</button><button id="lines">Outlines</button><button id="loop">Loop</button><button id="one" title="Press when you hear count 1">This is count 1</button></div>
+  <div class="row"><button id="flip">Mirror</button><button id="lines">Outlines</button><button id="loop">Loop</button><button id="hide" hidden>Hide me</button><button id="one" title="Press when you hear count 1">This is count 1</button></div>
  </section>
  <section id="now" aria-label="This part"></section>
 </div></div></header>
-<section id="fix" class="band"><div class="in"><h2>Fix these three first</h2><div class="g" id="tops"></div></div></section>
+<section id="fix" class="band"><div class="in"><h2 id="fixh">Fix these three first</h2><div class="g" id="tops"></div></div></section>
 <section class="band"><div class="in"><h2>How well you match, part by part</h2>
  <p class="dim gapt" id="legend"></p><ul id="list"></ul>
  <p class="dim gapt">The score compares the angles of your arms and legs. It can't see charm, timing to the music or whether a difference is on purpose. A ~ means someone is cut off by the edge of the picture, so the score is rough. Facing each other is also harder to judge. If you mean to do different moves, tick "Different on purpose" and that part leaves the average.</p></div></section>
 <section id="add" class="band"><div class="in"><h2>Add your next practice</h2>
  <div class="two"><div>
-  <p>Film the same dance to the same song. The app lines it up by the music, scores it, and shows what got better.</p>
-  <ul><li>Prop the phone at chest height, far enough back to see feet and raised hands</li><li>Stand on the same sides as before, with a gap between you</li><li>Turn the lights on, and keep other people out of the shot</li></ul>
+  <p id="how"></p>
+  <ul id="film"></ul>
   <p class="gapt"><label class="file hot">Choose a video<input id="file" type="file" accept="video/*"></label></p>
   <div id="work" class="gapt" hidden><p id="wtext" role="status"></p><progress id="wbar" max="1" value="0"></progress><div class="row" id="manual" hidden><button id="setstart" class="hot">The dance starts here</button></div><div class="row"><button id="cancel">Cancel</button></div></div>
   <p class="dim gapt">Your new videos stay in this browser and are not uploaded. Only the scores are saved.</p></div>
